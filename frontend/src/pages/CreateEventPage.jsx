@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { comunasActivas } from "../config/regiones";
 import { esLinkDeMaps } from "../utils/maps";
-import { TIPOS_ACTIVOS, DEPORTES_ACTIVOS, FORMATOS, TIPO_CANCHA, CON_PELOTA } from "../config/actividades";
+import { TIPOS_ACTIVOS, DEPORTES_ACTIVOS, FORMATOS, TIPO_CANCHA, CON_PELOTA, JUEGOS, JUEGO_OTRO, JUEGOS_MIN, JUEGOS_MAX, LUGARES_JUEGOS } from "../config/actividades";
 
 import { API_URL } from "../config/api";
 
@@ -19,9 +19,10 @@ export default function CreateEventPage() {
   // Mapa de opciones de personas por deporte (ver config/actividades.js)
   const personasOptions = FORMATOS;
 
-  // Opciones para Juegos de mesa
-  const socialOptions = ["Cartas", "Monopoly", "Puzzle", "Catan", "Otro"];
-  const cartasOptions = ["Pokemon", "Magic", "Carioca", "Uno", "Otro"];
+  // Opciones para Juegos de mesa (ver config/actividades.js)
+  const socialOptions = JUEGOS;
+  // Juegos de mesa: categoría del lugar elegida (cafetería, biblioteca o plaza = aire libre)
+  const [lugarCategoria, setLugarCategoria] = useState("");
   // Estado equivalente a tu script JS
   const [eventData, setEventData] = useState({
     tipo: "",
@@ -31,8 +32,8 @@ export default function CreateEventPage() {
     customCount: "", // Para contador personalizado (Partido)
     minCount: "",    // Rango mínimo (Evento/Juegos)
     maxCount: "",    // Rango máximo (Evento/Juegos)
-    cartasTipo: "", // Sub-tipo de cartas: Pokemon, Magic, Carioca, Uno, Otro
-    otroJuego: "",  // Descripción libre cuando deporte === "Otro" en Juegos (máx 10 palabras)
+    cartasTipo: "", // (ya no se usa: antes era el sub-tipo de "Cartas")
+    otroJuego: "",  // Cuál TCG, cuando deporte === "Otro TCG" en Juegos (máx 10 palabras)
     restriccionGenero: "", // "Solo hombres", "Solo mujeres", "Mixto"
     lugar: "",
     lugarOption: "",
@@ -59,7 +60,7 @@ export default function CreateEventPage() {
         const cat = eventData.tipo === "Partido de futbol"
           ? "cancha"
           : eventData.tipo === "Juegos de mesa"
-          ? "bar,cafetería,biblioteca"
+          ? LUGARES_JUEGOS.map(l => l.categoria).join(",")
           : "bar,cafetería,tienda,biblioteca,plaza";
         const res = await fetch(`${API_URL}/api/canchas?categoria=${encodeURIComponent(cat)}`);
         const data = await res.json();
@@ -89,8 +90,7 @@ export default function CreateEventPage() {
 
     if (eventData.tipo === "Juegos de mesa") {
       if (!eventData.deporte) return "Juegos de mesa";
-      if (eventData.deporte === "Cartas" && eventData.cartasTipo) return `Cartas ${eventData.cartasTipo}`;
-      if (eventData.deporte === "Otro") return eventData.otroJuego || "Juegos de mesa";
+      if (eventData.deporte === JUEGO_OTRO) return eventData.otroJuego.trim() || "Otro TCG";
       return eventData.deporte;
     }
 
@@ -179,6 +179,7 @@ export default function CreateEventPage() {
 
   // Handlers para los botones tipo / personas / lugar
   const handleOptionClick = (field, value) => {
+    if (["tipo", "deporte", "personas", "restriccionGenero"].includes(field)) setLugarCategoria("");
     setEventData((prev) => {
       let next = { ...prev };
       if (field === "tipo") {
@@ -290,8 +291,8 @@ export default function CreateEventPage() {
       setStep(2);
     }
     if (field === "deporte") {
-      // Si selecciona "Cartas" u "Otro", no avanzar aún - esperar sub-selección
-      if (value !== "Cartas" && value !== "Otro") {
+      // Si selecciona "Otro TCG", no avanzar aún: falta escribir cuál
+      if (value !== JUEGO_OTRO) {
         setStep(2);
       }
     }
@@ -500,7 +501,17 @@ export default function CreateEventPage() {
     }
   };
 
-  // Handler para "Otro" en Juegos de mesa (máx 10 palabras)
+  // Juegos de mesa: máximo y mínimo de la mesa (entre JUEGOS_MIN y JUEGOS_MAX)
+  const elegirPersonasJuego = (campo, n) => {
+    const max = campo === "maxCount" ? n : parseInt(eventData.maxCount);
+    let min = campo === "minCount" ? n : parseInt(eventData.minCount) || JUEGOS_MIN;
+    if (min > max) min = max;
+    setLugarCategoria("");
+    setEventData(prev => ({ ...prev, maxCount: max, minCount: min, restriccionGenero: "", lugar: "", lugarOption: "", dateOption: "", rawDate: "", displayDate: "02 de Febrero" }));
+    setStep(prev => Math.max(prev, 3));
+  };
+
+  // Handler para "Otro TCG" en Juegos de mesa (máx 10 palabras)
   const handleOtroJuegoChange = (value) => {
     const words = value.trim().split(/\s+/).filter(Boolean);
     if (words.length > 10) return;
@@ -555,6 +566,14 @@ export default function CreateEventPage() {
       category = "Partido";
     } else if (eventData.tipo === "Juegos de mesa") {
       category = "Social"; // Mantener "Social" como categoría en BD
+    }
+
+    if (eventData.tipo === "Juegos de mesa") {
+      const max = parseInt(eventData.maxCount), min = parseInt(eventData.minCount) || JUEGOS_MIN;
+      if (!(max >= JUEGOS_MIN && max <= JUEGOS_MAX) || min < JUEGOS_MIN || min > max) {
+        alert(`Los juegos de mesa son de ${JUEGOS_MIN} a ${JUEGOS_MAX} personas`);
+        return;
+      }
     }
 
     // Validate range for Evento/Juegos
@@ -1055,16 +1074,16 @@ export default function CreateEventPage() {
             </div>
           )}
 
-          {/* Descripción libre cuando se elige "Otro" en Juegos */}
-          {eventData.tipo === "Juegos de mesa" && eventData.deporte === "Otro" && (
+          {/* Cuál TCG, cuando se elige "Otro TCG" en Juegos */}
+          {eventData.tipo === "Juegos de mesa" && eventData.deporte === JUEGO_OTRO && (
             <div style={{ ...styles.questionGroup, marginBottom: eventData.otroJuego ? "20px" : "28px" }}>
-              <h2 style={styles.questionTitle}>Ingresa tu juego</h2>
+              <h2 style={styles.questionTitle}>¿Qué TCG?</h2>
               <div style={styles.options}>
                 <input
                   type="text"
                   autoFocus
                   style={{ ...styles.valorInput, minWidth: "250px" }}
-                  placeholder="Ej: Dungeons & Dragons, Ajedrez..."
+                  placeholder="Ej: Yu-Gi-Oh!, One Piece, Lorcana..."
                   value={eventData.otroJuego || ""}
                   onChange={e => handleOtroJuegoChange(e.target.value)}
                   maxLength={80}
@@ -1072,35 +1091,6 @@ export default function CreateEventPage() {
                 <div style={{ fontSize: "11px", color: "#999", fontFamily: '"Patrick Hand", system-ui, cursive', textAlign: "right", width: "100%", maxWidth: "250px" }}>
                   {eventData.otroJuego ? eventData.otroJuego.trim().split(/\s+/).filter(Boolean).length : 0}/10 palabras
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* Sub-opciones de Cartas */}
-          {eventData.tipo === "Juegos de mesa" && eventData.deporte === "Cartas" && (
-            <div
-              style={{
-                ...styles.questionGroup,
-                marginBottom: eventData.cartasTipo ? "20px" : "28px"
-              }}
-            >
-              <h2 style={styles.questionTitle}>Que tipo de cartas?</h2>
-              <div style={styles.options}>
-                {cartasOptions.map((val) => {
-                  const selected = eventData.cartasTipo === val;
-                  const someSelected = !!eventData.cartasTipo;
-                  const dimmed = someSelected && !selected;
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      style={styles.sketchBtn(selected, false, dimmed)}
-                      onClick={() => handleOptionClick("cartasTipo", val)}
-                    >
-                      {val}
-                    </button>
-                  );
-                })}
               </div>
             </div>
           )}
@@ -1133,7 +1123,7 @@ export default function CreateEventPage() {
           {/* Número de personas */}
           {step >= 2 &&
             ((eventData.tipo === "Partido de futbol" && eventData.deporte) ||
-             (eventData.tipo === "Juegos de mesa" && eventData.deporte && (eventData.deporte !== "Cartas" || eventData.cartasTipo) && (eventData.deporte !== "Otro" || eventData.otroJuego)) ||
+             (eventData.tipo === "Juegos de mesa" && eventData.deporte && (eventData.deporte !== JUEGO_OTRO || eventData.otroJuego.trim())) ||
              (eventData.tipo === "Evento" && eventData.eventoDescripcion)) && (
               <div
                 style={{
@@ -1168,8 +1158,37 @@ export default function CreateEventPage() {
                     );
                   })}
 
-                {/* Para Social y Evento: rango min-max */}
-                {(eventData.tipo === "Juegos de mesa" || eventData.tipo === "Evento") && (
+                {/* Juegos de mesa: mesas de 2 a 6 personas */}
+                {eventData.tipo === "Juegos de mesa" && (
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", width: "100%" }}>
+                    {[
+                      { campo: "maxCount", titulo: "¿Cuántos caben en la mesa?", desde: JUEGOS_MIN },
+                      { campo: "minCount", titulo: "¿Con cuántos se puede jugar?", desde: JUEGOS_MIN }
+                    ].map(({ campo, titulo, desde }) => {
+                      const hasta = campo === "minCount" ? (parseInt(eventData.maxCount) || JUEGOS_MAX) : JUEGOS_MAX;
+                      if (campo === "minCount" && !eventData.maxCount) return null;
+                      return (
+                        <div key={campo} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" }}>
+                          <div style={{ fontSize: "15px", fontWeight: "bold", fontFamily: '"Patrick Hand", "Comic Sans MS", system-ui, cursive', color: "#333" }}>{titulo}</div>
+                          <div style={styles.options}>
+                            {Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i).map((n) => {
+                              const selected = parseInt(eventData[campo]) === n;
+                              const dimmed = !!eventData[campo] && !selected;
+                              return (
+                                <button key={n} type="button" style={styles.sketchBtn(selected, false, dimmed)} onClick={() => elegirPersonasJuego(campo, n)}>
+                                  {n}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Evento: rango min-max libre */}
+                {eventData.tipo === "Evento" && (
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px", width: "100%" }}>
                     <div style={{ display: "flex", gap: "12px", alignItems: "flex-end", justifyContent: "center", flexWrap: "wrap" }}>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }}>
@@ -1378,41 +1397,56 @@ export default function CreateEventPage() {
                 lugaresLoading ? (
                   <div style={{ textAlign: "center", padding: "20px", fontFamily: '"Patrick Hand", "Comic Sans MS", system-ui, cursive' }}>Cargando lugares...</div>
                 ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px", alignItems: "center", width: "100%" }}>
-                    <select
-                      style={{
-                        width: "100%", maxWidth: "400px",
-                        padding: isMobile ? "10px 12px" : "14px 18px",
-                        border: isMobile ? "2px solid #000" : "3px solid #000",
-                        borderRadius: "0px",
-                        fontSize: isMobile ? "14px" : "16px",
-                        fontFamily: '"Patrick Hand", "Comic Sans MS", system-ui, cursive',
-                        fontWeight: "bold",
-                        background: "#fff",
-                        boxShadow: "3px 3px 0 #000",
-                        boxSizing: "border-box",
-                        cursor: "pointer"
-                      }}
-                      value={eventData.lugarOption || ""}
-                      onChange={e => { if (e.target.value) handleOptionClick("lugar", e.target.value); }}
-                    >
-                      <option value="" disabled>Elegir lugar...</option>
-                      {["bar", "cafetería", "biblioteca"].map(cat => {
-                        const grupo = lugares.filter(l => l.categoria === cat);
-                        if (!grupo.length) return null;
-                        const label = cat === "bar" ? "Bares" : cat === "cafetería" ? "Cafeterías" : "Bibliotecas";
+                  <div style={{ display: "flex", flexDirection: "column", gap: "14px", alignItems: "center", width: "100%" }}>
+                    {/* 1. Tipo de lugar */}
+                    <div style={styles.options}>
+                      {LUGARES_JUEGOS.map(({ categoria, label }) => {
+                        const selected = lugarCategoria === categoria;
+                        const dimmed = !!lugarCategoria && !selected;
                         return (
-                          <optgroup key={cat} label={label}>
-                            {grupo.map(l => (
-                              <option key={l._id} value={l.nombre}>{l.nombre}{l.comuna ? ` — ${l.comuna}` : ""}</option>
-                            ))}
-                          </optgroup>
+                          <button
+                            key={categoria}
+                            type="button"
+                            style={styles.sketchBtn(selected, false, dimmed)}
+                            onClick={() => {
+                              setLugarCategoria(categoria);
+                              if (eventData.lugarOption) setEventData(prev => ({ ...prev, lugar: "", lugarOption: "", lugarComuna: "", lugarMapsUrl: "", dateOption: "", rawDate: "" }));
+                            }}
+                          >
+                            {label}
+                          </button>
                         );
                       })}
-                    </select>
-                    {lugares.length === 0 && (
-                      <div style={{ color: "#999", fontSize: "13px", fontFamily: '"Patrick Hand", system-ui, cursive' }}>No hay lugares registrados</div>
-                    )}
+                    </div>
+                    {/* 2. Lugares de esa categoría */}
+                    {lugarCategoria && (() => {
+                      const grupo = lugares.filter(l => l.categoria === lugarCategoria);
+                      if (!grupo.length) {
+                        return (
+                          <div style={{ color: "#999", fontSize: "13px", textAlign: "center", fontFamily: '"Patrick Hand", system-ui, cursive' }}>
+                            Todavía no hay lugares de este tipo en la lista. Usa "+ Otro lugar".
+                          </div>
+                        );
+                      }
+                      return (
+                        <div style={styles.options}>
+                          {grupo.map((lugar) => {
+                            const selected = eventData.lugarOption === lugar.nombre;
+                            const dimmed = !!eventData.lugarOption && eventData.lugarOption !== "Otro" && !selected;
+                            return (
+                              <button
+                                key={lugar._id}
+                                type="button"
+                                style={styles.sketchBtn(selected, false, dimmed)}
+                                onClick={() => handleOptionClick("lugar", lugar.nombre)}
+                              >
+                                {lugar.nombre}{lugar.comuna ? ` · ${lugar.comuna}` : ""}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )
               ) : (

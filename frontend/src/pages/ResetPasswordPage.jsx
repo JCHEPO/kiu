@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { API_URL } from "../config/api";
+import CampoContrasena from "../components/CampoContrasena";
 
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -151,17 +152,17 @@ export default function ResetPasswordPage() {
           </>
         ) : (
           <>
-            <input
+            <CampoContrasena
               style={styles.input}
-              type="password"
               placeholder="Nueva contraseña"
+              autoComplete="new-password"
               value={password}
               onChange={e => setPassword(e.target.value)}
             />
-            <input
+            <CampoContrasena
               style={styles.input}
-              type="password"
               placeholder="Confirmar contraseña"
+              autoComplete="new-password"
               value={confirm}
               onChange={e => setConfirm(e.target.value)}
             />
