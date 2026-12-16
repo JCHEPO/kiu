@@ -56,7 +56,13 @@ export default function VerificarTelefono({ user, onVerificado, styles }) {
   const verifier = useRef(null);
   const captchaRef = useRef(null);
 
-  useEffect(() => () => { try { verifier.current?.clear(); } catch { /* ya limpio */ } }, []);
+  // Quita el reCAPTCHA (y su logo en la esquina) cuando ya no se necesita
+  const limpiarCaptcha = () => {
+    try { verifier.current?.clear(); } catch { /* ya limpio */ }
+    verifier.current = null;
+    if (captchaRef.current) captchaRef.current.innerHTML = "";
+  };
+  useEffect(() => limpiarCaptcha, []);
 
   const verificado = !!user.telefonoVerificado;
   const texto = { fontFamily: '"Patrick Hand", system-ui, cursive', fontSize: "13px" };
@@ -68,7 +74,7 @@ export default function VerificarTelefono({ user, onVerificado, styles }) {
     setPaso("numero");
   };
 
-  const cancelar = () => { setPaso("inicio"); setError(""); confirmacion.current = null; };
+  const cancelar = () => { setPaso("inicio"); setError(""); confirmacion.current = null; limpiarCaptcha(); };
 
   const pedirCodigo = async () => {
     setError("");
@@ -85,7 +91,7 @@ export default function VerificarTelefono({ user, onVerificado, styles }) {
 
       // 2. Firebase manda el SMS (con un reCAPTCHA invisible para frenar bots)
       const { auth, authMod } = await cargarFirebase();
-      try { verifier.current?.clear(); } catch { /* nada que limpiar */ }
+      limpiarCaptcha();
       verifier.current = new authMod.RecaptchaVerifier(auth, captchaRef.current, { size: "invisible" });
       confirmacion.current = await authMod.signInWithPhoneNumber(auth, data.telefono, verifier.current);
       setNumero(data.telefono);
@@ -118,6 +124,7 @@ export default function VerificarTelefono({ user, onVerificado, styles }) {
       if (!res.ok) { setError(data.error || "No se pudo verificar el teléfono"); return; }
       onVerificado?.(data.telefono);
       setPaso("inicio");
+      limpiarCaptcha();
     } catch (e) {
       setError(mensajeDeError(e));
     } finally {

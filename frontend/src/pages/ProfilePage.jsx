@@ -221,17 +221,22 @@ export default function ProfilePage() {
       fontWeight: "bold",
       marginBottom: "40px"
     },
+    // minmax(0, 1fr): un texto largo (como el email) no puede ensanchar la columna más allá de la pantalla
     bento: {
       display: "grid",
-      gridTemplateColumns: "1fr",
-      gap: "20px"
+      gridTemplateColumns: "minmax(0, 1fr)",
+      gap: "20px",
+      maxWidth: "1200px",
+      margin: "0 auto"
     },
     bentoDesktop: {
       display: "grid",
-      gridTemplateColumns: "repeat(3, 1fr)",
+      gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
       gridTemplateRows: "repeat(2, 1fr)",
       gap: "20px",
-      minHeight: "500px"
+      minHeight: "500px",
+      maxWidth: "1200px",
+      margin: "0 auto"
     },
     card: {
       background: "#fff",
@@ -241,7 +246,10 @@ export default function ProfilePage() {
       boxShadow: "4px 4px 0 #000",
       display: "flex",
       flexDirection: "column",
-      justifyContent: "space-between"
+      justifyContent: "space-between",
+      minWidth: 0,
+      boxSizing: "border-box",
+      overflowWrap: "anywhere"
     },
     cardTitle: {
       fontSize: "26px",
