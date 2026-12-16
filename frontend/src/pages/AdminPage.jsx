@@ -15,7 +15,7 @@ const categoriaOptions = [
   { value: "cafetería", label: "Cafetería" },
   { value: "tienda", label: "Tienda" },
   { value: "biblioteca", label: "Biblioteca" },
-  { value: "plaza", label: "Plaza" }
+  { value: "plaza", label: "Plaza / aire libre" }
 ];
 
 function SectionHeader({ title, badge, isOpen, onClick }) {

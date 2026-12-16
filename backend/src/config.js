@@ -26,3 +26,7 @@ export const EDAD_MINIMA = 18;
 // Géneros que se pueden elegir. "LGTBQ+" es el valor antiguo de "Otro": se acepta y se convierte.
 export const GENEROS_VALIDOS = ["Hombre", "Mujer", "Otro"];
 export const normalizarGenero = (g) => (g === "LGTBQ+" ? "Otro" : g);
+
+// Juegos de mesa: cuántas personas puede tener una mesa
+export const JUEGOS_MESA_MIN = 2;
+export const JUEGOS_MESA_MAX = 6;

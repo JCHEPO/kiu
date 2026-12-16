@@ -11,6 +11,7 @@ import { registrarActividad } from "../utils/actividad.js";
 import { vincularInscripcion } from "../utils/seguimiento.js";
 import { darStrike, anularStrikes, estaSuspendido, mensajeSuspension, esCancelacionTarde, HORAS_CANCELACION } from "../utils/strikes.js";
 import { nuevoCodigo, normalizarCodigo, ventanaCheckin, tarifaValida, MIN_ANTES_CHECKIN, HORAS_DESPUES_CHECKIN } from "../utils/promocionados.js";
+import { JUEGOS_MESA_MIN, JUEGOS_MESA_MAX } from "../config.js";
 
 const router = express.Router();
 
@@ -199,6 +200,14 @@ router.post("/", authenticate, async (req, res) => {
         return res.status(400).json({ error: "El mínimo de participantes es inválido" });
       if (min > max)
         return res.status(400).json({ error: "El mínimo de participantes no puede ser mayor que el máximo" });
+    }
+    // Juegos de mesa (category "Social"): mesas de 2 a 6 personas
+    if (category === "Social") {
+      if (max > JUEGOS_MESA_MAX)
+        return res.status(400).json({ error: `Los juegos de mesa son de máximo ${JUEGOS_MESA_MAX} personas` });
+      if (min !== undefined && min < JUEGOS_MESA_MIN)
+        return res.status(400).json({ error: `Los juegos de mesa necesitan al menos ${JUEGOS_MESA_MIN} personas` });
+      if (min === undefined) min = JUEGOS_MESA_MIN;
     }
 
     const costNum = Number(cost) || 0;

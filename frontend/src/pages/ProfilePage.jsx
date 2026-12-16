@@ -132,7 +132,7 @@ export default function ProfilePage() {
 
   const startEditing = () => {
     const bdate = user.fechaNacimiento
-      ? new Date(user.fechaNacimiento).toLocaleDateString("es-CL", { day: "2-digit", month: "2-digit", year: "numeric" }).replace(/\//g, "/")
+      ? (() => { const d = new Date(user.fechaNacimiento); return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`; })()
       : "";
     setEditForm({
       nombre: user.nombre || "",
@@ -420,7 +420,7 @@ export default function ProfilePage() {
                 <div style={{ marginBottom: "12px" }}>
                   <span style={{ color: "#333", fontWeight: 900 }}>Fecha de nacimiento:</span>{" "}
                   {user.fechaNacimiento
-                    ? new Date(user.fechaNacimiento).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" })
+                    ? new Date(user.fechaNacimiento).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
                     : "No especificada"}
                 </div>
                 <div style={{ marginBottom: "12px" }}>

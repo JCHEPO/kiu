@@ -8,6 +8,7 @@ import { LEGAL } from "../config/legal";
 
 import { API_URL } from "../config/api";
 import { visitaReciente } from "../utils/seguimiento";
+import CampoContrasena from "../components/CampoContrasena";
 const FB_APP_ID = import.meta.env.VITE_FACEBOOK_APP_ID || "";
 // Google y Facebook se muestran solo si su ID está configurado (en Vercel o frontend/.env).
 // Sin VITE_GOOGLE_CLIENT_ID, la librería de Google lanza un error que dejaba la página en blanco.
@@ -179,6 +180,14 @@ function LoginModal({ onClose, onLoginSuccess, onNavigateProfile }) {
       return;
     }
     const isoDate = `${year}-${month.padStart(2,"0")}-${day.padStart(2,"0")}`;
+    if (!form.password) {
+      setError("Ingresa una contraseña");
+      return;
+    }
+    if (form.password !== form.confirmarPassword) {
+      setError("Las contraseñas no coinciden");
+      return;
+    }
     if (!form.aceptaTerminos) {
       setError(`Para crear tu cuenta acepta los Términos y la Política de privacidad`);
       return;
@@ -187,7 +196,7 @@ function LoginModal({ onClose, onLoginSuccess, onNavigateProfile }) {
       const res = await fetch(`${API_URL}/api/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, fechaNacimiento: isoDate, visita: visitaReciente() })
+        body: JSON.stringify({ ...form, confirmarPassword: undefined, fechaNacimiento: isoDate, visita: visitaReciente() })
       });
       const data = await res.json();
       if (data.error) {
@@ -383,10 +392,10 @@ function LoginModal({ onClose, onLoginSuccess, onNavigateProfile }) {
               value={form.email || ""}
               onChange={e => setForm({ ...form, email: e.target.value })}
             />
-            <input
+            <CampoContrasena
               style={modalStyles.input}
-              placeholder="Contrasena"
-              type="password"
+              placeholder="Contraseña"
+              autoComplete="current-password"
               value={form.password || ""}
               onChange={e => setForm({ ...form, password: e.target.value })}
             />
@@ -528,13 +537,25 @@ function LoginModal({ onClose, onLoginSuccess, onNavigateProfile }) {
               value={form.email || ""}
               onChange={e => setForm({ ...form, email: e.target.value })}
             />
-            <input
+            <CampoContrasena
               style={modalStyles.input}
-              placeholder="Contrasena"
-              type="password"
+              placeholder="Contraseña"
+              autoComplete="new-password"
               value={form.password || ""}
               onChange={e => setForm({ ...form, password: e.target.value })}
             />
+            <CampoContrasena
+              style={modalStyles.input}
+              placeholder="Repite la contraseña"
+              autoComplete="new-password"
+              value={form.confirmarPassword || ""}
+              onChange={e => setForm({ ...form, confirmarPassword: e.target.value })}
+            />
+            {form.confirmarPassword && form.password !== form.confirmarPassword && (
+              <div style={{ color: "#c62828", fontSize: "13px", textAlign: "left", margin: "-6px 0 10px", fontFamily: '"Patrick Hand", "Comic Sans MS", system-ui, cursive' }}>
+                Las contraseñas no coinciden
+              </div>
+            )}
             <label style={{ display: "flex", gap: "8px", alignItems: "flex-start", textAlign: "left", fontSize: "13px", lineHeight: 1.4, color: "#333", margin: "4px 0 12px", fontFamily: '"Bricolage Grotesque", system-ui, sans-serif', cursor: "pointer" }}>
               <input
                 type="checkbox"
@@ -968,7 +989,7 @@ export default function HomePage() {
     },
     tipo: {
       label: "Tipo",
-      options: ["Deporte", "Un local", "Aire libre", "Clases"]
+      options: ["Deporte", "Juegos de mesa", "Un local", "Aire libre", "Clases"]
     },
     personas: {
       label: "Personas",
@@ -1114,6 +1135,7 @@ export default function HomePage() {
     if (filterTipo) {
       const combined = `${ev.title} ${ev.description} ${ev.location}`.toLowerCase();
       if (filterTipo === "Deporte" && ev.category !== "Partido") return false;
+      if (filterTipo === "Juegos de mesa" && ev.category !== "Social") return false;
       if (filterTipo === "Un local" && !["bar", "cafetería", "cafe", "café", "tienda", "restaurant", "pub"].some(k => combined.includes(k))) return false;
       if (filterTipo === "Aire libre" && !["parque", "cancha", "playa", "plaza", "aire libre"].some(k => combined.includes(k))) return false;
       if (filterTipo === "Clases" && !["clase", "taller", "curso", "workshop", "charla"].some(k => combined.includes(k))) return false;
