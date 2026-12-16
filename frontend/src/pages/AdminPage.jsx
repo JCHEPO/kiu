@@ -997,6 +997,7 @@ export default function AdminPage() {
                           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                             <span style={S.rowTitle}>{u.nombre || "—"} {u.apellido || ""}</span>
                             {u.verificado && <span style={S.badgeBlue}>✓ Verificado</span>}
+                            {u.telefonoVerificado && <span style={S.badgeGreen}>Tel. verificado</span>}
                             {!u.activo && <span style={S.badgeRed}>Baneado</span>}
                             {u.strikes > 0 && <span style={S.badgeYellow}>⚠ {u.strikes} strikes</span>}
                             {u.suspendidoHasta && new Date(u.suspendidoHasta) > new Date() && (
@@ -1104,7 +1105,7 @@ export default function AdminPage() {
                     <div key={u._id} style={S.row}>
                       <div style={{ flex: 1 }}>
                         <div style={S.rowTitle}>{u.nombre || "—"} {u.apellido || ""}</div>
-                        <div style={S.rowSub}>{u.email} · {u.genero || "—"} · desde {formatDate(u.fechaRegistro)}</div>
+                        <div style={S.rowSub}>{u.email} · {u.genero || "—"} · desde {formatDate(u.fechaRegistro)} · {u.telefonoVerificado ? "teléfono verificado" : "teléfono SIN verificar"}</div>
                       </div>
                       <div style={{ display: "flex", gap: "6px" }}>
                         <button style={S.btnGreen} onClick={() => updateUser(u._id, { verificado: true, solicitaVerificacion: false })}>Aprobar</button>

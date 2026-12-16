@@ -182,7 +182,7 @@ export function PrivacidadPage() {
 
       <h2 style={S.h2}>2. Qué datos usamos</h2>
       <ul style={S.ul}>
-        <li><strong>Tu cuenta:</strong> nombre, apellido, email, contraseña (guardada cifrada, nadie puede leerla), género, fecha de nacimiento y teléfono si lo agregas.</li>
+        <li><strong>Tu cuenta:</strong> nombre, apellido, email, contraseña (guardada cifrada, nadie puede leerla), género, fecha de nacimiento y teléfono si lo agregas. Si verificas tu teléfono, guardamos también que está verificado y cuándo, para que cada número esté en una sola cuenta.</li>
         <li><strong>Si entras con Google o Facebook:</strong> tu nombre, tu email y un identificador de esa cuenta. No recibimos tu contraseña de Google o Facebook.</li>
         <li><strong>Tu actividad en Kiu:</strong> los eventos que creas o a los que te unes, los mensajes que escribes en los muros, lo que te anotas a llevar, tus notificaciones y los reportes que envías.</li>
         <li><strong>Datos técnicos:</strong> registros del servidor (por ejemplo, la dirección IP) para seguridad y para limitar intentos de inicio de sesión, y errores de la app para poder corregirlos. Tu sesión se guarda en tu navegador.</li>
@@ -216,7 +216,8 @@ export function PrivacidadPage() {
       <p>
         No vendemos ni arrendamos tus datos. Para funcionar, Kiu usa proveedores que guardan o procesan datos por nosotros:
         Vercel (sitio web), Render (servidor), MongoDB Atlas (base de datos) y un proveedor de email para los avisos.
-        Si entras con Google o Facebook, esos servicios también intervienen. Algunos de estos proveedores guardan datos
+        Si entras con Google o Facebook, esos servicios también intervienen. Si verificas tu teléfono, Google
+        (Firebase) recibe tu número para mandarte el código por SMS; al terminar borramos la cuenta que se crea allí. Algunos de estos proveedores guardan datos
         fuera de Chile, por ejemplo en Estados Unidos. Solo entregaríamos datos a una autoridad si la ley nos obliga.
       </p>
 

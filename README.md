@@ -60,6 +60,10 @@ Variables de `backend/.env`:
 | `CRON_SECRET` | No | Activa `POST /api/internal/recordatorios` para un cron externo (header `x-cron-secret`) |
 | `ALERT_EMAIL` | No | Email que recibe un aviso cuando hay errores del servidor o del navegador (máx. 1 por error cada 15 min y 20 por día). Necesita SMTP |
 | `BACKUP_DIR` / `BACKUP_KEEP` | No | Carpeta de los respaldos (default `backups`) y cuántas copias guardar (default `8`) |
+| `FIREBASE_PROJECT_ID` | Para verificar teléfonos | ID del proyecto de Firebase (el mismo que `VITE_FIREBASE_PROJECT_ID`). Sin esta variable, la verificación por SMS queda desactivada |
+| `SMS_MAX_DIARIO` | No | Máximo de códigos SMS por día entre todos los usuarios (default `10`, los que Firebase no cobra) |
+| `SMS_MAX_POR_USUARIO_DIA` / `SMS_MAX_POR_NUMERO_HORA` | No | Códigos por persona al día (default `3`) y por número cada hora (default `2`) |
+| `TELEFONO_MAX_POR_IP_HORA` | No | Pedidos de verificación por IP cada hora (default `30`) |
 
 ### Frontend
 
@@ -70,7 +74,23 @@ cp .env.example .env   # y editar los valores
 npm run dev            # corre en http://localhost:5173
 ```
 
-Variables de `frontend/.env`: `VITE_API_URL` (URL del backend), `VITE_GOOGLE_CLIENT_ID`, `VITE_FACEBOOK_APP_ID` (el login con Facebook requiere HTTPS), `VITE_SITE_URL` (URL pública del frontend, para la imagen de vista previa). Los botones de Google y Facebook solo aparecen si su variable está definida.
+Variables de `frontend/.env`: `VITE_API_URL` (URL del backend), `VITE_GOOGLE_CLIENT_ID`, `VITE_FACEBOOK_APP_ID` (el login con Facebook requiere HTTPS), `VITE_SITE_URL` (URL pública del frontend, para la imagen de vista previa). Los botones de Google y Facebook solo aparecen si su variable está definida. Para verificar teléfonos: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` y `VITE_FIREBASE_APP_ID` (ver abajo); sin ellas, el botón "Verificar teléfono" no aparece.
+
+### Verificación de teléfono (Firebase)
+
+Cada persona puede verificar su celular con un código SMS. Un número verificado queda en una sola cuenta, y para cambiarlo hay que verificar el nuevo. Solo celulares de Chile (+56 9). El SMS lo manda Firebase desde el navegador; el backend autoriza cada intento (límites de arriba) y luego comprueba el token que entrega Firebase.
+
+Para activarla:
+
+1. En [console.firebase.google.com](https://console.firebase.google.com), crea un proyecto y agrega una app web. Copia `apiKey`, `authDomain`, `projectId` y `appId` a las variables `VITE_FIREBASE_*` de Vercel, y `projectId` a `FIREBASE_PROJECT_ID` en Render.
+2. Firebase exige una cuenta de facturación vinculada para mandar SMS (plan Blaze). Los primeros 10 SMS de cada día no se cobran.
+3. Authentication → Método de inicio de sesión → activa **Teléfono**.
+4. Authentication → Configuración → **Política de región de SMS** → Permitir solo **Chile**. Así nadie puede usar Kiu para mandar SMS caros a otros países.
+5. Authentication → Configuración → **Dominios autorizados**: agrega el dominio del frontend (y `localhost` para probar).
+6. En Google Cloud → Facturación → **Presupuestos y alertas**, crea un presupuesto pequeño (p.ej. US$5) con aviso por correo.
+7. Opcional, para probar sin gastar SMS: Authentication → Método de inicio de sesión → Teléfono → **Números de teléfono de prueba** (un número ficticio con un código fijo).
+
+Ojo: los límites del backend frenan el uso normal de la app, pero la clave de Firebase es pública y alguien podría pedir SMS directo a Firebase. Lo que protege el saldo frente a eso es el paso 4 (solo Chile), el reCAPTCHA que Firebase pone solo y la alerta del paso 6.
 
 ### Vista previa en WhatsApp
 
