@@ -14,6 +14,8 @@ import Strike from "../models/Strike.js";
 import { notify } from "../utils/notify.js";
 import { MAX_ACTIVOS, DIAS_VIGENCIA, filtroActivos } from "../utils/strikes.js";
 import { eliminarCuenta, exportarDatos } from "../utils/cuentas.js";
+import IntentoTelefono from "../models/IntentoTelefono.js";
+import { LIMITES, MINUTOS_PARA_CONFIRMAR, normalizarTelefonoChile, telefonoDesdeTokenFirebase, verificacionConfigurada } from "../utils/telefono.js";
 
 const router = express.Router();
 
@@ -45,6 +47,16 @@ const recoveryLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Demasiadas solicitudes. Probá de nuevo en unos minutos." }
+});
+
+// Por IP, además de los límites por persona/número/día de utils/telefono.js.
+// Holgado a propósito: en redes móviles muchas personas comparten la misma IP.
+const telefonoLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: LIMITES.porIpHora,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Demasiados intentos de verificación desde esta conexión. Prueba más tarde." }
 });
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -287,7 +299,7 @@ router.get("/me", authenticate, async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ error: "Usuario no encontrado" });
-    res.json({ user: { id: user._id, email: user.email, nombre: user.nombre, apellido: user.apellido, genero: user.genero, fechaNacimiento: user.fechaNacimiento, telefono: user.telefono, verificado: user.verificado, solicitaVerificacion: user.solicitaVerificacion, rol: user.rol, tienePassword: !!user.password, strikes: user.strikes || 0, suspendidoHasta: user.suspendidoHasta && user.suspendidoHasta > new Date() ? user.suspendidoHasta : null } });
+    res.json({ user: { id: user._id, email: user.email, nombre: user.nombre, apellido: user.apellido, genero: user.genero, fechaNacimiento: user.fechaNacimiento, telefono: user.telefono, telefonoVerificado: !!user.telefonoVerificado, verificado: user.verificado, solicitaVerificacion: user.solicitaVerificacion, rol: user.rol, tienePassword: !!user.password, strikes: user.strikes || 0, suspendidoHasta: user.suspendidoHasta && user.suspendidoHasta > new Date() ? user.suspendidoHasta : null } });
   } catch (err) {
     res.status(500).json({ error: "Error al obtener datos" });
   }
@@ -309,10 +321,15 @@ router.patch("/me", authenticate, async (req, res) => {
     if (apellido !== undefined) update.apellido = apellido;
     if (genero !== undefined) update.genero = genero;
     if (fechaNacimiento !== undefined) update.fechaNacimiento = fechaNacimiento;
-    if (telefono !== undefined) update.telefono = telefono;
+    // El teléfono no se cambia aquí: solo con un código SMS (POST /me/telefono/...).
+    // Se acepta que venga igual al actual, por si un frontend antiguo lo sigue mandando.
+    const actual = await User.findById(req.user.id).select("telefono");
+    if (!actual) return res.status(404).json({ error: "Usuario no encontrado" });
+    if (telefono !== undefined && (telefono || "") !== (actual.telefono || ""))
+      return res.status(400).json({ error: "Para cambiar tu teléfono tienes que verificar el número nuevo con un código SMS" });
     const user = await User.findByIdAndUpdate(req.user.id, update, { new: true });
     if (!user) return res.status(404).json({ error: "Usuario no encontrado" });
-    res.json({ user: { id: user._id, email: user.email, nombre: user.nombre, apellido: user.apellido, genero: user.genero, fechaNacimiento: user.fechaNacimiento, telefono: user.telefono, verificado: user.verificado, rol: user.rol } });
+    res.json({ user: { id: user._id, email: user.email, nombre: user.nombre, apellido: user.apellido, genero: user.genero, fechaNacimiento: user.fechaNacimiento, telefono: user.telefono, telefonoVerificado: !!user.telefonoVerificado, verificado: user.verificado, rol: user.rol } });
   } catch (err) {
     res.status(500).json({ error: "Error al actualizar perfil" });
   }
@@ -355,9 +372,94 @@ router.delete("/me", authenticate, deleteLimiter, async (req, res) => {
   }
 });
 
+// --- Verificación de teléfono con código SMS (Firebase Phone Auth) ---
+// Paso 1: POST /api/auth/me/telefono/intento { telefono }
+//   Antes de que el navegador le pida el SMS a Firebase. Revisa límites y que el número no esté en otra cuenta.
+// Paso 2: POST /api/auth/me/telefono/confirmar { idToken }
+//   Después de escribir el código. El ID token de Firebase prueba que la persona recibió el SMS en ese número.
+const haceHoras = (h) => new Date(Date.now() - h * 60 * 60 * 1000);
+
+router.post("/me/telefono/intento", authenticate, telefonoLimiter, async (req, res) => {
+  try {
+    if (!verificacionConfigurada())
+      return res.status(503).json({ error: "La verificación por SMS todavía no está activada" });
+    const telefono = normalizarTelefonoChile(req.body?.telefono);
+    if (!telefono)
+      return res.status(400).json({ error: "Escribe un celular chileno, por ejemplo +56 9 1234 5678" });
+
+    const user = await User.findById(req.user.id).select("telefono telefonoVerificado");
+    if (!user) return res.status(404).json({ error: "Usuario no encontrado" });
+    if (user.telefonoVerificado && user.telefono === telefono)
+      return res.status(400).json({ error: "Ese número ya está verificado en tu cuenta" });
+    if (await User.exists({ _id: { $ne: user._id }, telefono, telefonoVerificado: true }))
+      return res.status(409).json({ error: "Ese número ya está asociado a otra cuenta de Kiu" });
+
+    const [delUsuario, delNumero, total] = await Promise.all([
+      IntentoTelefono.countDocuments({ user: user._id, creadoEn: { $gte: haceHoras(24) } }),
+      IntentoTelefono.countDocuments({ telefono, creadoEn: { $gte: haceHoras(1) } }),
+      IntentoTelefono.countDocuments({ creadoEn: { $gte: haceHoras(24) } })
+    ]);
+    if (delUsuario >= LIMITES.porUsuarioDia)
+      return res.status(429).json({ error: "Ya pediste varios códigos hoy. Vuelve a intentarlo mañana." });
+    if (delNumero >= LIMITES.porNumeroHora)
+      return res.status(429).json({ error: "Ya se pidieron códigos para ese número hace poco. Espera una hora." });
+    if (total >= LIMITES.totalDia) {
+      console.warn(`[telefono] Se alcanzó el máximo diario de SMS (${LIMITES.totalDia})`);
+      return res.status(429).json({ error: "Por hoy alcanzamos el máximo de verificaciones. Vuelve a intentarlo mañana." });
+    }
+
+    await IntentoTelefono.create({ user: user._id, telefono });
+    res.json({ telefono });
+  } catch (err) {
+    console.error("Error autorizando SMS:", err);
+    res.status(500).json({ error: "No se pudo iniciar la verificación" });
+  }
+});
+
+router.post("/me/telefono/confirmar", authenticate, telefonoLimiter, async (req, res) => {
+  try {
+    if (!verificacionConfigurada())
+      return res.status(503).json({ error: "La verificación por SMS todavía no está activada" });
+    let telefono;
+    try {
+      telefono = await telefonoDesdeTokenFirebase(req.body?.idToken);
+    } catch (e) {
+      return res.status(400).json({ error: "No pudimos confirmar el código. Pide uno nuevo e inténtalo otra vez." });
+    }
+
+    // El número tiene que ser uno que esta persona pidió verificar desde Kiu hace poco
+    const pidio = await IntentoTelefono.exists({
+      user: req.user.id, telefono, creadoEn: { $gte: new Date(Date.now() - MINUTOS_PARA_CONFIRMAR * 60 * 1000) }
+    });
+    if (!pidio) return res.status(400).json({ error: "Ese código venció. Pide uno nuevo." });
+
+    if (await User.exists({ _id: { $ne: req.user.id }, telefono, telefonoVerificado: true }))
+      return res.status(409).json({ error: "Ese número ya está asociado a otra cuenta de Kiu" });
+
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { telefono, telefonoVerificado: true, telefonoVerificadoEn: new Date() },
+      { new: true }
+    );
+    if (!user) return res.status(404).json({ error: "Usuario no encontrado" });
+    registrarActividad("telefono_verificado", { user: user._id });
+    res.json({ telefono: user.telefono, telefonoVerificado: true });
+  } catch (err) {
+    // Dos cuentas confirmando el mismo número al mismo tiempo: el índice único deja pasar solo una
+    if (err?.code === 11000) return res.status(409).json({ error: "Ese número ya está asociado a otra cuenta de Kiu" });
+    console.error("Error confirmando teléfono:", err);
+    res.status(500).json({ error: "No se pudo verificar el teléfono" });
+  }
+});
+
 // POST /api/auth/me/verificacion - solicitar verificación
 router.post("/me/verificacion", authenticate, async (req, res) => {
   try {
+    const actual = await User.findById(req.user.id).select("telefonoVerificado");
+    if (!actual) return res.status(404).json({ error: "Usuario no encontrado" });
+    // La verificación de usuario parte por el teléfono (lo exige solo si la verificación por SMS está activa)
+    if (verificacionConfigurada() && !actual.telefonoVerificado)
+      return res.status(400).json({ error: "Primero verifica tu teléfono" });
     const user = await User.findByIdAndUpdate(req.user.id, { solicitaVerificacion: true }, { new: true });
     if (!user) return res.status(404).json({ error: "Usuario no encontrado" });
     res.json({ message: "Solicitud enviada" });

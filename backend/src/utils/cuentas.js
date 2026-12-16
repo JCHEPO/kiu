@@ -5,6 +5,7 @@ import Report from "../models/Report.js";
 import Activity from "../models/Activity.js";
 import LinkVisit from "../models/LinkVisit.js";
 import Strike from "../models/Strike.js";
+import IntentoTelefono from "../models/IntentoTelefono.js";
 import { notify, formatFechaHora } from "./notify.js";
 
 /**
@@ -47,6 +48,7 @@ export async function eliminarCuenta(userId, io, { motivo = "usuario" } = {}) {
   );
 
   await Notification.deleteMany({ user: id });
+  await IntentoTelefono.deleteMany({ user: id });
   await Report.updateMany({ reporter: id }, { $set: { reporter: null } });
   await Activity.updateMany({ user: id }, { $set: { user: null } });
   await LinkVisit.updateMany({ user: id }, { $set: { user: null } });
@@ -68,7 +70,7 @@ export async function exportarDatos(userId) {
   // Lista explícita de campos: nunca se incluyen la contraseña (cifrada) ni el token de recuperación
   const user = {
     id: u._id, nombre: u.nombre, apellido: u.apellido, email: u.email, genero: u.genero,
-    fechaNacimiento: u.fechaNacimiento, telefono: u.telefono, fechaRegistro: u.fechaRegistro,
+    fechaNacimiento: u.fechaNacimiento, telefono: u.telefono, telefonoVerificado: !!u.telefonoVerificado, fechaRegistro: u.fechaRegistro,
     verificado: !!u.verificado, rol: u.rol, strikes: u.strikes || 0, activo: u.activo !== false,
     suspendidoHasta: u.suspendidoHasta || null,
     conectadoConGoogle: !!u.googleId, conectadoConFacebook: !!u.facebookId,

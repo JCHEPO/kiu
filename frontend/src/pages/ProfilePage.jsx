@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 
 import { API_URL } from "../config/api";
+import VerificarTelefono, { VERIFICACION_SMS_ACTIVA } from "../components/VerificarTelefono";
 
 const GENDER_OPTIONS = [
   { label: "Femenino", value: "Mujer" },
@@ -137,8 +138,7 @@ export default function ProfilePage() {
       nombre: user.nombre || "",
       apellido: user.apellido || "",
       genero: user.genero === "LGTBQ+" ? "Otro" : (user.genero || ""),
-      fechaNacimiento: bdate,
-      telefono: user.telefono || ""
+      fechaNacimiento: bdate
     });
     setSaveError("");
     setEditing(true);
@@ -165,8 +165,7 @@ export default function ProfilePage() {
           nombre: editForm.nombre,
           apellido: editForm.apellido,
           genero: editForm.genero,
-          fechaNacimiento: isoDate,
-          telefono: editForm.telefono
+          fechaNacimiento: isoDate
         })
       });
       const data = await res.json();
@@ -392,10 +391,6 @@ export default function ProfilePage() {
                     }}
                   />
                 </div>
-                <div style={styles.fieldGroup}>
-                  <label style={styles.label}>Telefono</label>
-                  <input style={styles.input} placeholder="+56 9..." value={editForm.telefono} onChange={e => setEditForm({ ...editForm, telefono: e.target.value })} />
-                </div>
                 <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
                   <button
                     style={{ ...styles.actionBtn, background: "#000", color: "#fff", flex: 1 }}
@@ -432,9 +427,16 @@ export default function ProfilePage() {
                   <span style={{ color: "#333", fontWeight: 900 }}>Email:</span>{" "}
                   {user.email || "—"}
                 </div>
-                <div style={{ marginBottom: "12px" }}>
-                  <span style={{ color: "#333", fontWeight: 900 }}>Telefono:</span>{" "}
-                  {user.telefono || "No especificado"}
+                <div style={{ marginBottom: "16px" }}>
+                  <VerificarTelefono
+                    user={user}
+                    styles={styles}
+                    onVerificado={(telefono) => {
+                      const actualizado = { ...user, telefono, telefonoVerificado: true };
+                      setUser(actualizado);
+                      login({ token: auth.token, user: { ...auth.user, telefono, telefonoVerificado: true } });
+                    }}
+                  />
                 </div>
                 {user.verificado ? (
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "8px 14px", background: "#e3f2fd", color: "#1565c0", borderRadius: "8px", fontSize: "13px", fontWeight: 700, fontFamily: '"Bricolage Grotesque", system-ui, sans-serif', marginTop: "4px" }}>
@@ -444,6 +446,10 @@ export default function ProfilePage() {
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "8px 14px", background: "#fff8e1", color: "#f57f17", borderRadius: "8px", fontSize: "13px", fontWeight: 700, fontFamily: '"Bricolage Grotesque", system-ui, sans-serif', marginTop: "4px" }}>
                     ⏳ Verificación pendiente
                   </span>
+                ) : VERIFICACION_SMS_ACTIVA && !user.telefonoVerificado ? (
+                  <div style={{ fontSize: "12px", color: "#555", fontFamily: '"Patrick Hand", system-ui, cursive' }}>
+                    Para pedir la verificación de usuario, primero verifica tu teléfono.
+                  </div>
                 ) : (
                   <button
                     style={{ ...styles.actionBtn, background: "#fff", color: "#000", marginTop: "4px" }}

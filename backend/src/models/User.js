@@ -12,6 +12,11 @@ const UserSchema = new mongoose.Schema({
   fechaNacimiento: { type: Date },
   fechaRegistro: { type: Date, default: Date.now },
   telefono: { type: String },
+  // true cuando el teléfono se confirmó con un código SMS (Firebase). Ese número queda en formato +569XXXXXXXX
+  // y no puede estar verificado en otra cuenta (ver índice abajo). Cambiar de número exige verificar el nuevo.
+  telefonoVerificado: { type: Boolean, default: false },
+  telefonoVerificadoEn: { type: Date },
+  // Verificación completa (teléfono + redes), la aprueba un admin
   verificado: { type: Boolean, default: false },
   solicitaVerificacion: { type: Boolean, default: false },
   rol: { type: String, enum: ["user", "admin"], default: "user" },
@@ -34,6 +39,9 @@ const UserSchema = new mongoose.Schema({
 });
 
 UserSchema.index({ calendarioToken: 1 }, { unique: true, partialFilterExpression: { calendarioToken: { $type: "string" } } });
+// Una cuenta por teléfono: el mismo número no puede estar verificado en dos cuentas.
+// Los teléfonos antiguos sin verificar no cuentan (pueden repetirse hasta que alguien los verifique).
+UserSchema.index({ telefono: 1 }, { unique: true, partialFilterExpression: { telefonoVerificado: true }, name: "telefono_verificado_unico" });
 
 // Virtual para nombre completo
 UserSchema.virtual("name").get(function() {
